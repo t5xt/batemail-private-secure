@@ -26,6 +26,57 @@
     return node;
   }
 
+  // Automatically turn HTTP and HTTPS URLs into safe clickable links.
+  function renderEmailBody(container, value) {
+    var text = String(value || '(This email has no text body.)');
+    var urlPattern = /https?:\/\/[^\s<>"']+/gi;
+    var lastIndex = 0;
+    var match;
+
+    while ((match = urlPattern.exec(text)) !== null) {
+      var rawUrl = match[0];
+      var cleanUrl = rawUrl.replace(/[.,!?;:)\]}]+$/, '');
+      var trailing = rawUrl.slice(cleanUrl.length);
+
+      if (match.index > lastIndex) {
+        container.appendChild(
+          document.createTextNode(text.slice(lastIndex, match.index))
+        );
+      }
+
+      try {
+        var parsed = new URL(cleanUrl);
+
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          var link = document.createElement('a');
+          link.href = parsed.href;
+          link.textContent = cleanUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.className = 'email-link';
+
+          container.appendChild(link);
+        } else {
+          container.appendChild(document.createTextNode(cleanUrl));
+        }
+      } catch (error) {
+        container.appendChild(document.createTextNode(cleanUrl));
+      }
+
+      if (trailing) {
+        container.appendChild(document.createTextNode(trailing));
+      }
+
+      lastIndex = match.index + rawUrl.length;
+    }
+
+    if (lastIndex < text.length) {
+      container.appendChild(
+        document.createTextNode(text.slice(lastIndex))
+      );
+    }
+  }
+
   // Treat offset-free server timestamps as UTC, then display in the browser timezone.
   function parseDate(value) {
     if (value === null || value === undefined || value === '') return NaN;
@@ -652,7 +703,9 @@
     );
 
     var body = el('div', 'email-body-text');
-    body.textContent = message.body || '(This email has no text body.)';
+
+    // Render plain email text with clickable, safe HTTP/HTTPS links.
+    renderEmailBody(body, message.body);
 
     bodyCard.append(brand, body);
 
