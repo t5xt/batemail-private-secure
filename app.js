@@ -26,48 +26,68 @@
     return node;
   }
 
-  // Automatically turn HTTP and HTTPS URLs into safe clickable links.
+  /* ---------- Email link rendering ---------- */
+
   function renderEmailBody(container, value) {
     var text = String(value || '(This email has no text body.)');
-    var urlPattern = /https?:\/\/[^\s<>"']+/gi;
+
+    // Markdown links, HTTP/HTTPS URLs and www URLs.
+    var pattern = /\[([^\]]+)\]\(\s*(https?:\/\/[^)\s]+)\s*\)|(https?:\/\/[^\s<>"']+)|(www\.[^\s<>"']+)/gi;
+
     var lastIndex = 0;
     var match;
 
-    while ((match = urlPattern.exec(text)) !== null) {
-      var rawUrl = match[0];
-      var cleanUrl = rawUrl.replace(/[.,!?;:)\]}]+$/, '');
-      var trailing = rawUrl.slice(cleanUrl.length);
-
+    while ((match = pattern.exec(text)) !== null) {
       if (match.index > lastIndex) {
         container.appendChild(
           document.createTextNode(text.slice(lastIndex, match.index))
         );
       }
 
+      var label;
+      var destination;
+
+      if (match[1] !== undefined) {
+        // Markdown format: [visible text](URL)
+        label = match[1];
+        destination = match[2];
+
+        // Undo escaped characters sometimes added by Markdown formatting.
+        destination = destination.replace(/\\([\\&()])/g, '$1');
+      } else {
+        // Normal URL or www URL.
+        label = match[0].replace(/[.,!?;:)\]}]+$/, '');
+        destination = label;
+
+        if (/^www\./i.test(destination)) {
+          destination = 'https://' + destination;
+        }
+      }
+
       try {
-        var parsed = new URL(cleanUrl);
+        var parsed = new URL(destination);
 
         if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
           var link = document.createElement('a');
+
           link.href = parsed.href;
-          link.textContent = cleanUrl;
+          link.textContent = label;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
           link.className = 'email-link';
+          link.style.textDecoration = 'underline';
+          link.style.cursor = 'pointer';
+          link.style.pointerEvents = 'auto';
 
           container.appendChild(link);
         } else {
-          container.appendChild(document.createTextNode(cleanUrl));
+          container.appendChild(document.createTextNode(label));
         }
       } catch (error) {
-        container.appendChild(document.createTextNode(cleanUrl));
+        container.appendChild(document.createTextNode(label));
       }
 
-      if (trailing) {
-        container.appendChild(document.createTextNode(trailing));
-      }
-
-      lastIndex = match.index + rawUrl.length;
+      lastIndex = match.index + match[0].length;
     }
 
     if (lastIndex < text.length) {
@@ -704,7 +724,7 @@
 
     var body = el('div', 'email-body-text');
 
-    // Render plain email text with clickable, safe HTTP/HTTPS links.
+    // Convert Markdown and plain-text URLs into real clickable links.
     renderEmailBody(body, message.body);
 
     bodyCard.append(brand, body);
